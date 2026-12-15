@@ -271,7 +271,7 @@ async def chat_page():
       <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center font-bold shadow-lg shadow-indigo-900/50">CN</div>
       <div class="leading-tight">
         <div class="font-bold text-lg">CampusNova</div>
-        <div class="text-xs text-gray-500">AI College Assistant</div>
+        <div class="text-xs text-gray-500">Jain College of Engineering</div>
       </div>
     </div>
     <div class="px-4">
@@ -436,7 +436,7 @@ async def dataset_page():
   (function(){
     const id = location.hash.slice(1);
     const tr = id && document.getElementById(id);
-    if(tr){ tr.style.background = 'rgba(99,102,241,.25)'; tr.style.outline = '1px solid rgba(129,140,248,.7)'; tr.scrollIntoView({block:'center'}); }
+    if(tr){ tr.style.background = 'rgba(99,102,241,.25)'; tr.style.outline = '1px solid rgba(129,140,248,.7)'; tr.style.scrollMarginTop = '180px'; tr.scrollIntoView({block:'start'}); }
   })();
   document.getElementById('filter').addEventListener('input', e => {
     const v = e.target.value.toLowerCase();
@@ -461,7 +461,7 @@ async def how_page():
         </div>"""
     steps = (
         step(1, "📊", "Dataset", "College information is stored in an Excel sheet: Category, Topic, Details, Department.")
-        + step(2, "✂️", "Chunking", "Every row is turned into one text chunk, e.g. “[Row 19] Category: Hostel | Topic: Hostel fee | …”.")
+        + step(2, "✂️", "Chunking", "Every row is turned into one text chunk, e.g. “[Row 12] Category: Fees | Topic: B.E. fee for CET seats | …”.")
         + step(3, "🔎", "Retrieval (RAG)", "The question is compared with every chunk using TF-IDF cosine similarity. The top 3 rows are selected.")
         + step(4, "🤖", "LLM answer", "The question and the 3 rows are sent to the LLM (OpenRouter). It must answer only from those rows.")
     )
@@ -510,18 +510,25 @@ async def chat(request: Request, question: str = Form(...)):
 
         if not relevant_chunks:
             return HTMLResponse(bot_msg(
-                '<p class="text-yellow-200">I couldn\'t find this in my knowledge base. '
-                'Please contact the college office for help.</p>'))
+                '<div class="answer text-gray-100"><p>I don\'t have that detail in the information published by '
+                'Jain College of Engineering yet, so I won\'t guess.</p>'
+                '<p>You can get a confirmed answer from the college:</p>'
+                '<ul><li><strong>Admissions:</strong> 9620912034 / 8792148651, admissions@jainbgm.in</li>'
+                '<li><strong>College office:</strong> +91 831 2411192, info@jainbgm.in</li></ul>'
+                '<p>You can also ask me about courses, fees, admission, placements, library, facilities or contacts.</p></div>'))
 
         context = "\n".join(c["text"] for c in relevant_chunks)
 
-        system_prompt = f"""You are CampusNova, an intelligent and helpful AI assistant for college students.
-Answer ONLY using the information in the context below.
-If answer not found say: "I couldn't find this in the dataset. Please contact the college office."
-Be friendly, professional and student-friendly.
+        system_prompt = f"""You are CampusNova, the AI assistant of Jain College of Engineering (JCE), Belagavi.
+Answer students' questions ONLY with facts from the information below. Never invent facts, numbers, dates or names.
+Answer directly and clearly in the first sentence. Be friendly, short and student-friendly.
 Use bullet points and bold for important numbers.
+If the information below does not fully answer the question, do NOT just say "not found". Say plainly that this
+detail is not published by the college, share any related facts you do have, and give the right contact:
+admissions 9620912034 / admissions@jainbgm.in, college office +91 831 2411192 / info@jainbgm.in.
+Do not use the words "context", "dataset" or "sources" in your answer.
 
-Context from dataset:
+College information:
 {context}"""
 
         if not API_KEY:
