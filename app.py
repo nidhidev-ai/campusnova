@@ -4,6 +4,9 @@ import html
 import json
 import requests
 import pandas as pd
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 from fastapi import FastAPI, Request, Form
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -502,11 +505,36 @@ async def how_page():
     return HTMLResponse(page("How it works", "how", body))
 
 
+# ---------------------------------------------------------------- backup search (for short questions like "civil")
+def backup_search(question: str, top_k: int = 3):
+    """Used when the main search finds nothing. No score threshold; rows whose Topic
+    contains a word of the question get a boost, so 'civil' finds the Civil department rows."""
+    if DF.empty:
+        return []
+    texts = []
+    for i, r in DF.iterrows():
+        parts = [f"{c}: {str(r[c]).strip()}" for c in DF.columns if str(r[c]).strip()]
+        texts.append(f"[Row {i + 2}] " + " | ".join(parts))
+    try:
+        m = TfidfVectorizer(stop_words="english").fit_transform(texts + [question])
+    except ValueError:
+        return []
+    sims = cosine_similarity(m[-1], m[:-1])[0]
+    words = [w for w in re.findall(r"[a-z]+", question.lower()) if len(w) > 2]
+    for i, r in DF.iterrows():
+        topic = str(r.get("Topic", "")).lower()
+        sims[i] += 0.3 * sum(1 for w in words if w in topic)
+    order = [int(i) for i in np.argsort(sims)[::-1][:top_k] if sims[i] > 0]
+    return [{"text": texts[i]} for i in order]
+
+
 # ---------------------------------------------------------------- chat API
 @app.post("/chat", response_class=HTMLResponse)
 async def chat(request: Request, question: str = Form(...)):
     try:
         relevant_chunks = search_relevant_chunks(question, top_k=3)
+        if not relevant_chunks or len(question.split()) <= 3:
+            relevant_chunks = backup_search(question, top_k=3) or relevant_chunks
 
         if not relevant_chunks:
             return HTMLResponse(bot_msg(
