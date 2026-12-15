@@ -356,4 +356,198 @@ async def chat_page():
     hideHero();
     const q = document.getElementById('q').value;
     document.getElementById('thinking').insertAdjacentHTML('beforebegin',
-      '<div class="msg flex justify-end"><div class="bg-gradient-to-br from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-2xl rounded-tr-md text-[15px] max-w-[85%] shadow-lg shadow-indigo-900
+      '<div class="msg flex justify-end"><div class="bg-gradient-to-br from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-2xl rounded-tr-md text-[15px] max-w-[85%] shadow-lg shadow-indigo-900/30">'+esc(q)+'</div></div>');
+    scrollDown();
+  }
+  function ask(q){ document.getElementById('q').value = q; document.getElementById('chat-form').requestSubmit(); closeMenu(); }
+  function topic(t){ ask('Tell me about ' + t.toLowerCase()); }
+  function newChat(){
+    thread.querySelectorAll('.msg:not(#thinking)').forEach(e=>e.remove());
+    if(!document.getElementById('hero')) thread.insertAdjacentHTML('afterbegin', heroHTML);
+    closeMenu(); document.getElementById('q').focus();
+  }
+  const sb=document.getElementById('sidebar'), ov=document.getElementById('overlay');
+  function toggleMenu(){ sb.classList.toggle('-translate-x-full'); ov.classList.toggle('hidden'); }
+  function closeMenu(){ sb.classList.add('-translate-x-full'); ov.classList.add('hidden'); }
+  function showSrc(btn){
+    const wrap = btn.closest('.src-wrap');
+    const target = document.getElementById(btn.dataset.target);
+    const open = !target.classList.contains('hidden');
+    wrap.querySelectorAll('.src-panel').forEach(p => p.classList.add('hidden'));
+    wrap.querySelectorAll('.src-chip').forEach(b => b.classList.remove('active'));
+    if(!open){ target.classList.remove('hidden'); btn.classList.add('active'); }
+    scrollDown();
+  }
+  function stamp(){
+    const t = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    document.querySelectorAll('[data-ts]:empty').forEach(e => e.textContent = 'CampusNova · ' + t);
+  }
+  function copyAns(btn){
+    const txt = btn.closest('.msg').querySelector('.answer').innerText;
+    navigator.clipboard.writeText(txt).then(() => {
+      const old = btn.textContent; btn.textContent = '✓ Copied';
+      setTimeout(() => btn.textContent = old, 1500);
+    }).catch(()=>{});
+  }
+  document.body.addEventListener('htmx:afterSwap', () => { stamp(); scrollDown(); });
+  if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js').catch(()=>{}); }
+</script>
+</body></html>""".replace("__HEAD__", HEAD_COMMON).replace("__SIDE__", side_topics)
+        .replace("__CARDS__", cards).replace("__ROWS__", str(rows)))
+
+
+# ---------------------------------------------------------------- about pages (for the project demo)
+@app.get("/dataset", response_class=HTMLResponse)
+async def dataset_page():
+    if DF.empty:
+        rows = '<tr><td colspan="5" class="p-4 text-red-400">Dataset not loaded. Check data/campus_data.xlsx</td></tr>'
+        count = 0
+    else:
+        rows = ""
+        for i, r in DF.iterrows():
+            rows += (
+                f'<tr id="row-{i + 2}" class="border-t border-white/10 hover:bg-white/5">'
+                f'<td class="p-3 text-gray-500">{i + 2}</td>'
+                f'<td class="p-3"><span class="bg-indigo-500/10 text-indigo-300 text-xs px-2 py-1 rounded-full">{html.escape(str(r.get("Category", "")))}</span></td>'
+                f'<td class="p-3 font-medium">{html.escape(str(r.get("Topic", "")))}</td>'
+                f'<td class="p-3 text-gray-300">{html.escape(str(r.get("Details", "")))}</td>'
+                f'<td class="p-3 text-gray-500">{html.escape(str(r.get("Department", "")))}</td></tr>'
+            )
+        count = len(DF)
+    body = """
+<div class="max-w-6xl mx-auto px-4 py-6">
+  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
+    <div>
+      <h1 class="text-2xl font-bold">College Knowledge Base</h1>
+      <p class="text-sm text-gray-400">The Excel dataset CampusNova reads from — <strong>__COUNT__ rows</strong>. Each row becomes one searchable chunk.</p>
+    </div>
+    <input id="filter" placeholder="Search the dataset…" class="bg-white/5 border border-white/15 focus:border-indigo-400 outline-none rounded-xl px-4 py-2 text-sm sm:w-72">
+  </div>
+  <div class="overflow-x-auto border border-white/10 rounded-2xl">
+    <table class="w-full text-sm text-left" id="tbl">
+      <thead class="bg-white/5 text-gray-400 text-xs uppercase">
+        <tr><th class="p-3">Row</th><th class="p-3">Category</th><th class="p-3">Topic</th><th class="p-3">Details</th><th class="p-3">Department</th></tr>
+      </thead>
+      <tbody>__ROWS__</tbody>
+    </table>
+  </div>
+</div>
+<script>
+  (function(){
+    const id = location.hash.slice(1);
+    const tr = id && document.getElementById(id);
+    if(tr){ tr.style.background = 'rgba(99,102,241,.25)'; tr.style.outline = '1px solid rgba(129,140,248,.7)'; tr.scrollIntoView({block:'center'}); }
+  })();
+  document.getElementById('filter').addEventListener('input', e => {
+    const v = e.target.value.toLowerCase();
+    document.querySelectorAll('#tbl tbody tr').forEach(tr => {
+      tr.style.display = tr.textContent.toLowerCase().includes(v) ? '' : 'none';
+    });
+  });
+</script>
+""".replace("__COUNT__", str(count)).replace("__ROWS__", rows)
+    return HTMLResponse(page("Dataset", "dataset", body))
+
+
+@app.get("/how-it-works", response_class=HTMLResponse)
+async def how_page():
+    def step(n, icon, title, text):
+        return f"""
+        <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-5">
+          <div class="text-xs font-semibold text-indigo-400 mb-1">STEP {n}</div>
+          <div class="text-2xl mb-2">{icon}</div>
+          <h3 class="font-semibold mb-1">{title}</h3>
+          <p class="text-sm text-gray-400">{text}</p>
+        </div>"""
+    steps = (
+        step(1, "📊", "Dataset", "College information is stored in an Excel sheet: Category, Topic, Details, Department.")
+        + step(2, "✂️", "Chunking", "Every row is turned into one text chunk, e.g. “[Row 19] Category: Hostel | Topic: Hostel fee | …”.")
+        + step(3, "🔎", "Retrieval (RAG)", "The question is compared with every chunk using TF-IDF cosine similarity. The top 3 rows are selected.")
+        + step(4, "🤖", "LLM answer", "The question and the 3 rows are sent to the LLM (OpenRouter). It must answer only from those rows.")
+    )
+    body = """
+<div class="max-w-4xl mx-auto px-4 py-8">
+  <h1 class="text-2xl font-bold mb-1">How CampusNova works</h1>
+  <p class="text-gray-400 text-sm mb-6">RAG = Retrieval Augmented Generation. The model is not trained on the college data — it looks up the right rows first, then answers.</p>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">__STEPS__</div>
+
+  <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-5 mb-6">
+    <h2 class="font-semibold mb-3">Flow</h2>
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      <span class="bg-indigo-600 px-3 py-1 rounded-lg">Student question</span> →
+      <span class="bg-white/10 px-3 py-1 rounded-lg">Search Excel rows (RAG)</span> →
+      <span class="bg-white/10 px-3 py-1 rounded-lg">Top 3 rows</span> →
+      <span class="bg-white/10 px-3 py-1 rounded-lg">LLM</span> →
+      <span class="bg-green-700 px-3 py-1 rounded-lg">Answer + sources</span>
+    </div>
+  </div>
+
+  <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-5">
+    <h2 class="font-semibold mb-3">Tech stack</h2>
+    <div class="flex flex-wrap gap-2 text-xs">
+      <span class="bg-white/10 px-3 py-1 rounded-full">Python</span>
+      <span class="bg-white/10 px-3 py-1 rounded-full">FastAPI</span>
+      <span class="bg-white/10 px-3 py-1 rounded-full">HTMX</span>
+      <span class="bg-white/10 px-3 py-1 rounded-full">TailwindCSS</span>
+      <span class="bg-white/10 px-3 py-1 rounded-full">pandas + openpyxl</span>
+      <span class="bg-white/10 px-3 py-1 rounded-full">scikit-learn (TF-IDF)</span>
+      <span class="bg-white/10 px-3 py-1 rounded-full">OpenRouter LLM</span>
+      <span class="bg-white/10 px-3 py-1 rounded-full">Installable web app (PWA)</span>
+      <span class="bg-white/10 px-3 py-1 rounded-full">Render</span>
+    </div>
+    <p class="text-sm text-gray-400 mt-4">Why RAG and not fine-tuning? Updating the answers only needs editing the Excel sheet — no retraining.</p>
+  </div>
+</div>
+""".replace("__STEPS__", steps)
+    return HTMLResponse(page("How it works", "how", body))
+
+
+# ---------------------------------------------------------------- chat API
+@app.post("/chat", response_class=HTMLResponse)
+async def chat(request: Request, question: str = Form(...)):
+    try:
+        relevant_chunks = search_relevant_chunks(question, top_k=3)
+
+        if not relevant_chunks:
+            return HTMLResponse(bot_msg(
+                '<p class="text-yellow-200">I couldn\'t find this in my knowledge base. '
+                'Please contact the college office for help.</p>'))
+
+        context = "\n".join(c["text"] for c in relevant_chunks)
+
+        system_prompt = f"""You are CampusNova, an intelligent and helpful AI assistant for college students.
+Answer ONLY using the information in the context below.
+If answer not found say: "I couldn't find this in the dataset. Please contact the college office."
+Be friendly, professional and student-friendly.
+Use bullet points and bold for important numbers.
+
+Context from dataset:
+{context}"""
+
+        if not API_KEY:
+            return HTMLResponse(bot_msg(
+                '<p class="text-red-300">OPENROUTER_API_KEY is not set on the server.</p>'))
+
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"},
+            json={
+                "model": "openrouter/auto",
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": question},
+                ],
+            },
+            timeout=30,
+        )
+        data = response.json()
+        if "choices" in data:
+            answer = data["choices"][0]["message"]["content"]
+        else:
+            answer = "Sorry, I couldn't process your question. Please try again."
+
+        inner = f'<div class="answer text-gray-100">{to_html(answer)}</div>{sources_block(relevant_chunks)}'
+        return HTMLResponse(bot_msg(inner, actions=True))
+
+    except Exception as e:
+        return HTMLResponse(bot_msg(f'<p class="text-red-300">Something went wrong: {html.escape(str(e))}</p>'))
