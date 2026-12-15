@@ -1,5 +1,9 @@
 import os
 import re
+import time
+import hmac
+import hashlib
+from collections import defaultdict, deque
 import html
 import json
 import requests
@@ -8,7 +12,7 @@ import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from fastapi import FastAPI, Request, Form
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from rag import process_and_store_excel, search_relevant_chunks
 
@@ -233,6 +237,100 @@ def bot_msg(inner: str, actions: bool = False) -> str:
       </div>
     </div>""".replace("__LOGO__", LOGO)
 
+
+
+# ---------------------------------------------------------------- SECURITY
+# 1) Optional access code: set ACCESS_CODE in Render > Environment to lock the app.
+#    Leave it empty and the app stays public (it only holds public college information).
+ACCESS_CODE = os.environ.get("ACCESS_CODE", "")
+COOKIE_NAME = "cn_access"
+MAX_QUESTION_LEN = 300          # longest question accepted
+RATE_LIMIT = 15                 # questions allowed ...
+RATE_WINDOW = 60                # ... per this many seconds, per visitor
+LOGIN_LIMIT = 5                 # wrong access-code tries per minute
+_hits = defaultdict(deque)
+_logins = defaultdict(deque)
+PUBLIC_PATHS = ("/", "/health", "/login", "/manifest.json", "/icon.svg", "/sw.js")
+
+
+def client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def too_many(store, key: str, limit: int, window: int) -> bool:
+    now = time.time()
+    q = store[key]
+    while q and now - q[0] > window:
+        q.popleft()
+    if len(q) >= limit:
+        return True
+    q.append(now)
+    if len(store) > 5000:                       # keep memory small
+        for k in [k for k, v in store.items() if not v or now - v[-1] > window]:
+            store.pop(k, None)
+    return False
+
+
+def access_token() -> str:
+    return hashlib.sha256(("campusnova|" + ACCESS_CODE).encode()).hexdigest()
+
+
+def is_authed(request: Request) -> bool:
+    if not ACCESS_CODE:
+        return True
+    return hmac.compare_digest(request.cookies.get(COOKIE_NAME, ""), access_token())
+
+
+@app.middleware("http")
+async def security_layer(request: Request, call_next):
+    path = request.url.path
+    if ACCESS_CODE and path not in PUBLIC_PATHS and not path.startswith("/static") and not is_authed(request):
+        if request.method == "POST":
+            return HTMLResponse(bot_msg('<p class="text-yellow-200">Please enter the access code to use CampusNova. '
+                                        '<a href="/login" class="underline">Open login</a></p>'))
+        return RedirectResponse("/login", status_code=303)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(error: str = ""):
+    if not ACCESS_CODE:
+        return RedirectResponse("/chat", status_code=303)
+    msg = '<p class="text-red-300 text-sm mb-3">Wrong access code. Try again.</p>' if error else ""
+    body = """<!DOCTYPE html><html lang="en"><head>__HEAD__<title>Login — CampusNova</title>
+<style>body{font-family:'Inter',sans-serif;background:#05060f}</style></head>
+<body class="text-white min-h-screen flex items-center justify-center p-4">
+<form method="post" action="/login" class="w-full max-w-sm bg-white/[0.04] border border-white/10 rounded-2xl p-6 text-center">
+  <div class="w-14 h-14 mx-auto mb-4 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center">__LOGO__</div>
+  <h1 class="text-xl font-bold mb-1">CampusNova</h1>
+  <p class="text-sm text-gray-400 mb-4">Enter the access code given by your college.</p>__MSG__
+  <input type="password" name="code" required autocomplete="off" placeholder="Access code"
+         class="w-full bg-white/5 border border-white/15 focus:border-indigo-400 outline-none rounded-xl px-4 py-3 text-sm mb-3">
+  <button class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl py-3 font-semibold text-sm">Continue</button>
+</form></body></html>""".replace("__HEAD__", HEAD_COMMON).replace("__LOGO__", LOGO).replace("__MSG__", msg)
+    return HTMLResponse(body)
+
+
+@app.post("/login")
+async def login(request: Request, code: str = Form("")):
+    if not ACCESS_CODE:
+        return RedirectResponse("/chat", status_code=303)
+    if too_many(_logins, client_ip(request), LOGIN_LIMIT, 60):
+        return HTMLResponse("Too many tries. Please wait a minute.", status_code=429)
+    if hmac.compare_digest(code.encode(), ACCESS_CODE.encode()):
+        resp = RedirectResponse("/chat", status_code=303)
+        resp.set_cookie(COOKIE_NAME, access_token(), httponly=True, secure=True, samesite="lax", max_age=60 * 60 * 24 * 7)
+        return resp
+    return RedirectResponse("/login?error=1", status_code=303)
 
 # ---------------------------------------------------------------- landing
 @app.get("/", response_class=HTMLResponse)
@@ -552,6 +650,12 @@ def backup_search(question: str, top_k: int = 3):
 # ---------------------------------------------------------------- chat API
 @app.post("/chat", response_class=HTMLResponse)
 async def chat(request: Request, question: str = Form(...)):
+    question = question.strip()[:MAX_QUESTION_LEN]
+    if not question:
+        return HTMLResponse(bot_msg('<p class="text-yellow-200">Please type a question.</p>'))
+    if too_many(_hits, client_ip(request), RATE_LIMIT, RATE_WINDOW):
+        return HTMLResponse(bot_msg('<p class="text-yellow-200">You are asking too fast. '
+                                    'Please wait a minute and try again.</p>'))
     try:
         relevant_chunks = search_relevant_chunks(question, top_k=3)
         if not relevant_chunks or len(question.split()) <= 3:
@@ -606,4 +710,5 @@ College information:
         return HTMLResponse(bot_msg(inner, actions=True))
 
     except Exception as e:
-        return HTMLResponse(bot_msg(f'<p class="text-red-300">Something went wrong: {html.escape(str(e))}</p>'))
+        print("chat error:", repr(e))   # details stay in the Render logs only
+        return HTMLResponse(bot_msg('<p class="text-red-300">Sorry, something went wrong. Please try again in a moment.</p>'))
