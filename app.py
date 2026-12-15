@@ -21,13 +21,33 @@ DATA_FILE = "data/campus_data.xlsx"
 DF = pd.DataFrame()
 
 ICONS = {
-    "admission": "🎓", "fees": "💰", "fee": "💰", "scholarship": "🏅", "hostel": "🏠",
-    "exams": "📝", "exam": "📝", "placement": "💼", "facilities": "🏛️", "contact": "📞",
+    "about": "🏫", "courses": "📚", "departments": "🏢", "admission": "🎓", "fees": "💰", "fee": "💰",
+    "scholarship": "🏅", "hostel": "🛏️", "placement": "💼", "library": "📖", "facilities": "🏟️",
+    "transport": "🚌", "student support": "🤝", "student life": "🎉", "research": "🔬",
+    "exams": "📝", "exam": "📝", "contact": "📞",
 }
+
+BLURBS = {
+    "about": "College, principal, history", "courses": "B.E., MBA, MCA, M.Tech", "departments": "HOD, labs, faculty",
+    "admission": "How to apply, codes", "fees": "CET, management, COMEDK", "scholarship": "Aid and schemes",
+    "hostel": "Stay and accommodation", "placement": "Training and recruiters", "library": "Books, timings, rules",
+    "facilities": "Campus, labs, sports", "transport": "Bus and routes", "student support": "Help and cells",
+    "student life": "Clubs, fests, events", "research": "R&D, Ph.D., innovation", "exams": "VTU exams, results",
+    "contact": "Phone, email, address",
+}
+
+# one logo used everywhere (graduation cap)
+LOGO = ('<svg viewBox="0 0 24 24" class="w-3/5 h-3/5" fill="none" stroke="#fff" stroke-width="1.8" '
+        'stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2 9l10 5 10-5-10-5z" fill="#fff" fill-opacity=".25"/>'
+        '<path d="M6 11.5V16c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8v-4.5"/><path d="M22 9v6"/></svg>')
 
 
 def icon_for(cat: str) -> str:
     return ICONS.get(cat.strip().lower(), "📌")
+
+
+def blurb_for(cat: str) -> str:
+    return BLURBS.get(cat.strip().lower(), "Ask about " + cat.lower())
 
 
 # ---------------------------------------------------------------- startup
@@ -74,7 +94,8 @@ async def icon():
     svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
 <rect width="512" height="512" fill="url(#g)"/>
-<path d="M256 96l30 106 106-30-80 84 108 24-108 24 80 84-106-30-30 106-30-106-106 30 80-84-108-24 108-24-80-84 106 30z" fill="#fff" opacity=".95"/>
+<g transform="translate(96 96) scale(13.33)" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 4 2 9l10 5 10-5-10-5z" fill="#fff" fill-opacity=".25"/><path d="M6 11.5V16c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8v-4.5"/><path d="M22 9v6"/></g>
 </svg>"""
     return Response(svg, media_type="image/svg+xml")
 
@@ -115,7 +136,7 @@ def page(title: str, active: str, body: str) -> str:
   <header class="border-b border-white/10 sticky top-0 z-50 backdrop-blur bg-black/60">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
       <a href="/chat" class="flex items-center gap-3">
-        <div class="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center font-bold text-sm">CN</div>
+        <div class="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center font-bold text-sm">__LOGO__</div>
         <div class="font-bold">CampusNova</div>
       </a>
       <nav class="flex items-center gap-1">__NAV__
@@ -124,7 +145,7 @@ def page(title: str, active: str, body: str) -> str:
     </div>
   </header>
   <main class="flex-1 w-full">__BODY__</main>
-</body></html>""".replace("__HEAD__", HEAD_COMMON).replace("__TITLE__", title).replace("__NAV__", nav).replace("__BODY__", body)
+</body></html>""".replace("__HEAD__", HEAD_COMMON).replace("__TITLE__", title).replace("__NAV__", nav).replace("__BODY__", body).replace("__LOGO__", LOGO)
 
 
 # ---------------------------------------------------------------- helpers
@@ -206,11 +227,11 @@ def bot_msg(inner: str, actions: bool = False) -> str:
                   '<button type="button" onclick="copyAns(this)" class="hover:text-gray-300 transition">⧉ Copy answer</button></div>')
     return f"""
     <div class="msg flex items-start gap-3">
-      <div class="w-8 h-8 shrink-0 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-[11px] font-bold shadow-lg shadow-indigo-900/40">CN</div>
+      <div class="w-8 h-8 shrink-0 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-[11px] font-bold shadow-lg shadow-indigo-900/40">__LOGO__</div>
       <div class="bg-white/[0.04] border border-white/10 rounded-2xl rounded-tl-md px-4 py-3 max-w-[88%] text-[15px] leading-relaxed">
         {inner}{footer}
       </div>
-    </div>"""
+    </div>""".replace("__LOGO__", LOGO)
 
 
 # ---------------------------------------------------------------- landing
@@ -236,7 +257,7 @@ async def chat_page():
         f'class="group text-left bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-indigo-400/50 rounded-2xl p-4 transition">'
         f'<div class="text-2xl mb-2">{icon_for(c)}</div>'
         f'<div class="font-semibold text-sm">{html.escape(c)}</div>'
-        f'<div class="text-xs text-gray-500 mt-0.5 group-hover:text-gray-400">Ask about {html.escape(c.lower())}</div></button>'
+        f'<div class="text-xs text-gray-500 mt-0.5 group-hover:text-gray-400">{html.escape(blurb_for(c))}</div></button>'
         for c in cats
     )
     rows = int(len(DF))
@@ -271,7 +292,7 @@ async def chat_page():
   <div id="overlay" onclick="toggleMenu()" class="hidden fixed inset-0 bg-black/60 z-30 lg:hidden"></div>
   <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 -translate-x-full lg:translate-x-0 transition-transform bg-[#080a18] border-r border-white/10 flex flex-col">
     <div class="p-4 flex items-center gap-3">
-      <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center font-bold shadow-lg shadow-indigo-900/50">CN</div>
+      <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center font-bold shadow-lg shadow-indigo-900/50">__LOGO__</div>
       <div class="leading-tight">
         <div class="font-bold text-lg">CampusNova</div>
         <div class="text-xs text-gray-500">Jain College of Engineering</div>
@@ -311,7 +332,7 @@ async def chat_page():
           <div class="flex items-center justify-center gap-3 mb-5 text-[11px] font-semibold tracking-[0.25em] text-indigo-300">
             <span class="w-8 h-px bg-indigo-400/50"></span>POWERED BY RAG + LLM<span class="w-8 h-px bg-indigo-400/50"></span>
           </div>
-          <div class="w-16 h-16 mx-auto mb-5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center text-xl font-bold shadow-2xl shadow-indigo-900/60">CN</div>
+          <div class="w-16 h-16 mx-auto mb-5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center text-xl font-bold shadow-2xl shadow-indigo-900/60">__LOGO__</div>
           <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight"><span id="greet">Hello</span>,<br><span class="gradient-text">how can I help you today?</span></h1>
           <p class="text-gray-400 mt-3 text-sm sm:text-base">Ask me anything about your college — in your own words.</p>
           <div class="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-4 text-xs text-gray-500">
@@ -323,7 +344,7 @@ async def chat_page():
         </div>
 
         <div id="thinking" class="htmx-indicator msg items-start gap-3">
-          <div class="w-8 h-8 shrink-0 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-[11px] font-bold">CN</div>
+          <div class="w-8 h-8 shrink-0 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-[11px] font-bold">__LOGO__</div>
           <div class="bg-white/[0.04] border border-white/10 rounded-2xl rounded-tl-md px-4 py-3">
             <div class="flex items-center gap-1.5"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
             <div class="text-[11px] text-gray-500 mt-2">🔎 Searching college information → 🤖 writing your answer…</div>
@@ -395,7 +416,7 @@ async def chat_page():
   document.body.addEventListener('htmx:afterSwap', () => { stamp(); scrollDown(); });
   if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js').catch(()=>{}); }
 </script>
-</body></html>""".replace("__HEAD__", HEAD_COMMON).replace("__SIDE__", side_topics)
+</body></html>""".replace("__HEAD__", HEAD_COMMON).replace("__SIDE__", side_topics).replace("__LOGO__", LOGO)
         .replace("__CARDS__", cards).replace("__ROWS__", str(rows)))
 
 
